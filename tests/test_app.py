@@ -15,8 +15,10 @@ def window(tmp_path, monkeypatch):
     with patch('voice_client.app.QSystemTrayIcon.show'):
         value = Window()
         value.timer.stop()
+        value.warmed_path = value.model.text().strip()
         yield value
         value.worker = None
+        value.warm_worker = None
         value.close()
         app.processEvents()
 
@@ -108,3 +110,105 @@ def test_partial_bundled_model_does_not_replace_saved_model(window, tmp_path, mo
     (preferred / 'encoder.onnx').unlink()
     window.load_config()
     assert window.model.text() == str(saved)
+
+
+class FakeSignal:
+    def __init__(self):
+        self.slots = []
+
+    def connect(self, slot):
+        self.slots.append(slot)
+
+    def emit(self, *args):
+        for slot in self.slots:
+            slot(*args)
+
+
+class FakeWarmup:
+    def __init__(self, model):
+        self.model = model
+        self.ready, self.failed, self.finished = FakeSignal(), FakeSignal(), FakeSignal()
+        self.start = Mock()
+        self.wait = Mock(return_value=True)
+        self.deleteLater = Mock()
+
+
+def test_prewarm_gate_never_starts_capture_before_ready(window):
+    window.model.setText('unready-model')
+    with patch('voice_client.app.ModelWarmup', FakeWarmup), patch('voice_client.app.capture_focus') as focus:
+        assert window.start_session(True) is False
+        warmup = window.warm_worker
+        warmup.start.assert_called_once()
+        focus.assert_not_called()
+        assert window.worker is None
+        window.countdown()
+        assert not window.countdown_timer.isActive()
+        assert window.warm_worker is warmup
+
+
+def test_prewarm_ready_then_finished_marks_usable(window):
+    window.model.setText('ready-model')
+    with patch('voice_client.app.ModelWarmup', FakeWarmup):
+        window.request_preload()
+        warmup = window.warm_worker
+        warmup.ready.emit('ready-model', .25)
+        assert window.warmed_path == 'ready-model'
+        warmup.finished.emit()
+        assert window.warm_worker is None
+        warmup.deleteLater.assert_called_once()
+        assert window.state.text().startswith('\u5c31\u7eea')
+
+
+def test_prewarm_failure_is_not_ready_and_can_retry(window):
+    window.model.setText('broken-model')
+    with patch('voice_client.app.ModelWarmup', FakeWarmup):
+        window.request_preload()
+        warmup = window.warm_worker
+        warmup.failed.emit('model unavailable')
+        warmup.finished.emit()
+        assert window.warmed_path != 'broken-model'
+        assert window.warm_worker is None
+        assert 'model unavailable' in window.state.text()
+        window.request_preload()
+        assert window.warm_worker is not warmup
+
+
+def test_microphone_choice_persists_by_name(window):
+    window.microphone.addItem('Test USB microphone', 999)
+    window.microphone.setCurrentIndex(window.microphone.count() - 1)
+    window.save_config()
+    window.microphone.setCurrentIndex(0)
+    window.load_config()
+    assert window.microphone.currentText() == 'Test USB microphone'
+    assert window.microphone.currentData() == 999
+
+
+def test_legacy_voiceknob_settings_loaded_when_domi_missing(window):
+    legacy = window.config_path.parent.parent / 'VoiceKnob' / 'settings.json'
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(json.dumps({'model': 'custom-legacy-path', 'endpoint': 'wss://example.com', 'host': '127.0.0.2', 'port': 9988}), encoding='utf-8')
+    window.load_config()
+    assert window.model.text() == 'custom-legacy-path'
+    assert window.endpoint.text() == 'wss://example.com'
+    assert window.port.text() == '9988'
+    window.save_config()
+    assert window.config_path.exists()
+    assert legacy.exists()
+
+
+def test_close_waits_for_warm_thread_before_destroying(window):
+    warmup = FakeWarmup('loading')
+    window.warm_worker = warmup
+    warmup.wait.return_value = False
+    event = Mock()
+    with patch('voice_client.app.QTimer.singleShot') as retry:
+        window.closeEvent(event)
+    warmup.wait.assert_called_once_with(100)
+    event.ignore.assert_called_once()
+    event.accept.assert_not_called()
+    retry.assert_called_once()
+    assert not window._closing
+    warmup.wait.return_value = True
+    event = Mock()
+    window.closeEvent(event)
+    event.accept.assert_called_once()

@@ -3,14 +3,14 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "voice-knob-client"
-version = "0.1.2"
+name = "domi-voice-client"
+version = "0.2.0"
 description = "Windows voice knob desktop client"
 requires-python = ">=3.10"
 dependencies = ["PySide6>=6.7", "sherpa-onnx>=1.12", "sounddevice>=0.5", "numpy>=1.26", "websockets>=14"]
 
 [project.scripts]
-voice-knob = "voice_client.app:main"
+domi = "voice_client.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

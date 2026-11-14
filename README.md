@@ -3,7 +3,7 @@ Domi 是一款配合智能旋钮硬件使用的桌面语音输入工具，支持
 
 ## 当前进度
 
-Windows 0.1.2 开发预览：中文流式离线识别、F8 按住说话、目标输入框增量写入、Qt/普通窗口输入适配、WebSocket 设备接入接口、设置和托盘。
+Windows 0.2.0 开发预览：中文流式离线识别、F8 按住说话、目标输入框增量写入、Qt/普通窗口输入适配、WebSocket 设备接入接口、设置和托盘。新增后台模型预加载、300 毫秒文字稳定窗口、麦克风选择和收音指示、单实例保护及会话性能显示。
 
 在线识别目前为自定义实时网关适配，尚未接入真实云服务；真实硬件、蓝牙、自动标点及各目标软件的完整兼容性仍待验证。详见 [项目状态](docs/project-status.md) 和 [使用说明](docs/user-guide.md)。
 
@@ -36,6 +36,6 @@ py -3.10 -m venv .venv
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
 ```
 
-构建输出为 `releases/0.1.2/VoiceKnob/`。目前内部包名和模块仍沿用 VoiceKnob/voice_client；项目正式名称为 DOMI。
+构建输出为 `releases/0.2.0/DOMI/`，运行 `DOMI.exe`；内部 Python 模块仍为 `voice_client`。
 
 本地模型存在时会执行真实模型回归；缺模型时相应测试会跳过，不代表模型验收通过。

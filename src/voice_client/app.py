@@ -8,27 +8,48 @@ import sys
 import time
 
 import sounddevice as sd
-from PySide6.QtCore import QThread, Signal, QTimer
+from PySide6.QtCore import QThread, Signal, QTimer, QLockFile
 from PySide6.QtGui import QAction, QColor, QIcon, QPixmap, QFont
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QLineEdit, QFileDialog, QComboBox,
-    QTextEdit, QCheckBox, QSystemTrayIcon, QMenu, QGroupBox, QFormLayout)
+    QTextEdit, QCheckBox, QSystemTrayIcon, QMenu, QGroupBox, QFormLayout, QProgressBar, QMessageBox, QScrollArea)
 
 from .session import AudioSession, StableText
 from .recognition import OfflineRecognizer
 from .windows_input import capture_target, capture_focus, write_focused
 from .device_server import DeviceServer
+from .metrics import SessionMetrics
+
+
+class ModelWarmup(QThread):
+    ready = Signal(str, float)
+    failed = Signal(str)
+
+    def __init__(self, model):
+        super().__init__()
+        self.model = model
+
+    def run(self):
+        try:
+            began = time.monotonic()
+            recognizer = OfflineRecognizer(self.model)
+            recognizer.close()
+            self.ready.emit(self.model, time.monotonic() - began)
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 class RecognizerWorker(QThread):
     result = Signal(str, str, bool)
     status = Signal(str)
     failed = Signal(str)
+    level = Signal(int)
 
-    def __init__(self, session, model, mic, mode, endpoint):
+    def __init__(self, session, model, mic, mode, endpoint, mic_device=None):
         super().__init__()
         self.session, self.model, self.mic = session, model, mic
         self.mode, self.endpoint = mode, endpoint
+        self.mic_device = mic_device
 
     def run(self):
         recognizer = stream = None
@@ -38,11 +59,18 @@ class RecognizerWorker(QThread):
             if self.mic and not self.session.finished:
                 def callback(indata, frames, timing, status):
                     try:
+                        if status:
+                            self.session.cancel()
+                            self.failed.emit('麦克风音频缓冲异常，已停止本次输入；请重新录音')
+                            return
                         self.session.push(bytes(indata))
+                        import numpy as np
+                        samples = np.frombuffer(indata, dtype='<i2').astype(np.float32)
+                        self.level.emit(min(100, int(np.max(np.abs(samples), initial=0) / 327.68)))
                     except Exception as exc:
                         self.failed.emit(str(exc))
                 stream = sd.RawInputStream(samplerate=16000, channels=1,
-                    dtype='int16', blocksize=1600, callback=callback)
+                    dtype='int16', blocksize=1600, callback=callback, device=self.mic_device)
                 stream.start()
             if self.mode == 'offline':
                 recognizer = OfflineRecognizer(self.model)
@@ -82,16 +110,21 @@ class Window(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle('声钮 · 实时语音输入 · 0.1.2')
+        self.setWindowTitle('DOMI · 实时语音输入 · 0.2.0')
         self.resize(920, 740)
         self.session = self.worker = self.server = None
+        self.warm_worker = None
+        self.warmed_path = None
+        self._closing = False
         self.target = None
         self.inject_failed = False
         self.hotkey_down = False
         self.hotkey_owns = False
-        self.config_path = Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'VoiceKnob' / 'settings.json'
+        self.config_path = Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'DOMI' / 'settings.json'
         self.build_ui()
         self.load_config()
+        self.model.editingFinished.connect(self.request_preload)
+        self.mode.currentIndexChanged.connect(self.request_preload)
         self.device_owns = False
         self.device_start.connect(self.start_device)
         self.device_audio.connect(self.push_device_audio)
@@ -107,9 +140,9 @@ class Window(QMainWindow):
         pixmap.fill(QColor('#6d5dfc'))
         self.setWindowIcon(QIcon(pixmap))
         self.tray = QSystemTrayIcon(self.windowIcon(), self)
-        self.tray.setToolTip('声钮 · 按住 F8 说话')
+        self.tray.setToolTip('DOMI · 按住 F8 说话')
         menu = QMenu()
-        show = QAction('打开声钮', self)
+        show = QAction('打开 DOMI', self)
         show.triggered.connect(self.showNormal)
         quit_action = QAction('退出', self)
         quit_action.triggered.connect(self.close)
@@ -121,14 +154,20 @@ class Window(QMainWindow):
 
     def build_ui(self):
         root = QWidget()
-        self.setCentralWidget(root)
+        root.setObjectName('content')
+        root.setStyleSheet('QWidget#content{background:#f5f7fc}')
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet('QScrollArea{border:0}')
+        scroll.setWidget(root)
+        self.setCentralWidget(scroll)
         layout = QVBoxLayout(root)
         layout.setContentsMargins(30, 24, 30, 24)
-        title = QLabel('声钮  /  Voice Knob')
+        title = QLabel('DOMI  /  实时语音输入')
         title.setStyleSheet('font-size:28px;font-weight:700')
         layout.addWidget(title)
         layout.addWidget(QLabel('本地中文语音输入 · 将想法直接说进光标所在的位置'))
-        self.state = QLabel('就绪 · 选择模型后，切换到目标输入框，按住 F8 说话')
+        self.state = QLabel('准备中 · 模型就绪后，切换到目标输入框，按住 F8 说话')
         self.state.setWordWrap(True)
         self.state.setStyleSheet('background:#e8edff;color:#364a8d;padding:14px;border-radius:8px')
         layout.addWidget(self.state)
@@ -148,6 +187,21 @@ class Window(QMainWindow):
         self.endpoint = QLineEdit()
         self.endpoint.setPlaceholderText('wss://你的实时识别网关（协议见说明）')
         form.addRow('在线地址', self.endpoint)
+        self.microphone = QComboBox()
+        self.microphone.addItem('系统默认麦克风', None)
+        try:
+            apis = sd.query_hostapis()
+            for index, device in enumerate(sd.query_devices()):
+                if device['max_input_channels'] > 0:
+                    self.microphone.addItem(device['name'] + ' · ' + apis[device['hostapi']]['name'], index)
+        except Exception:
+            pass
+        form.addRow('麦克风', self.microphone)
+        self.level_meter = QProgressBar()
+        self.level_meter.setRange(0, 100)
+        self.level_meter.setValue(0)
+        self.level_meter.setFormat('收音 %p%')
+        form.addRow(self.level_meter)
         self.auto_input = QCheckBox('将稳定文字持续输入目标软件（不自动发送）')
         self.auto_input.setChecked(True)
         form.addRow(self.auto_input)
@@ -181,6 +235,8 @@ class Window(QMainWindow):
         self.preview = QTextEdit()
         self.preview.setReadOnly(True)
         layout.addWidget(self.preview, 1)
+        self.performance = QLabel('本次性能：等待输入（仅内存统计，不保存语音或正文）')
+        layout.addWidget(self.performance)
         footer = QHBoxLayout()
         copy = QPushButton('复制完整识别结果')
         copy.clicked.connect(lambda: QApplication.clipboard().setText(self.preview.toPlainText()))
@@ -197,14 +253,25 @@ class Window(QMainWindow):
         path = QFileDialog.getExistingDirectory(self, '选择离线模型文件夹')
         if path:
             self.model.setText(path)
+            self.request_preload()
 
     def load_config(self):
+        data = {}
         try:
-            data = json.loads(self.config_path.read_text(encoding='utf-8'))
+            source = self.config_path
+            legacy_config = self.config_path.parent.parent / 'VoiceKnob' / 'settings.json'
+            if not source.exists() and legacy_config.exists():
+                source = legacy_config
+            data = json.loads(source.read_text(encoding='utf-8'))
+            if not isinstance(data, dict):
+                data = {}
             self.model.setText(data.get('model', ''))
             self.endpoint.setText(data.get('endpoint', ''))
             self.host.setText(data.get('host', '127.0.0.1'))
             self.port.setText(str(data.get('port', 8765)))
+            mic_index = self.microphone.findText(data.get('microphone', ''))
+            if mic_index >= 0:
+                self.microphone.setCurrentIndex(mic_index)
         except (OSError, ValueError, TypeError):
             pass
         base = Path(sys.executable).parent if getattr(sys, 'frozen', False) else Path(__file__).resolve().parents[2]
@@ -225,13 +292,16 @@ class Window(QMainWindow):
         try:
             self.config_path.parent.mkdir(parents=True, exist_ok=True)
             self.config_path.write_text(json.dumps(dict(model=self.model.text(), endpoint=self.endpoint.text(),
-                host=self.host.text(), port=int(self.port.text())), ensure_ascii=False), encoding='utf-8')
+                host=self.host.text(), port=int(self.port.text()), microphone=self.microphone.currentText()), ensure_ascii=False), encoding='utf-8')
             self.state.setText('设置已保存（不保存录音、识别正文或配对码）')
         except Exception as exc:
             self.error(str(exc))
 
     def countdown(self):
         if self.worker or getattr(self, 'counting', False):
+            return
+        if self.mode.currentIndex() == 0 and self.warmed_path != self.model.text().strip():
+            self.request_preload()
             return
         self.counting = True
         self.start_button.setEnabled(False)
@@ -264,6 +334,9 @@ class Window(QMainWindow):
         if self.worker:
             self.error('上一段语音仍在处理中，请稍候')
             return False
+        if self.mode.currentIndex() == 0 and (self.warm_worker or self.warmed_path != self.model.text().strip()):
+            self.request_preload()
+            return False
         try:
             self.target = capture_focus()
         except Exception as exc:
@@ -276,13 +349,15 @@ class Window(QMainWindow):
         self.inject_failed = False
         self.text_state = StableText()
         self.session = AudioSession()
+        self.metrics = SessionMetrics()
         self.preview.clear()
-        self.state.setText('正在加载识别引擎…')
-        self.worker = RecognizerWorker(self.session, self.model.text(), microphone,
-            'offline' if self.mode.currentIndex() == 0 else 'online', self.endpoint.text())
+        self.state.setText('正在开始收音…')
+        self.worker = RecognizerWorker(self.session, self.model.text().strip(), microphone,
+            'offline' if self.mode.currentIndex() == 0 else 'online', self.endpoint.text(), self.microphone.currentData())
         self.worker.result.connect(self.on_result)
         self.worker.status.connect(self.state.setText)
         self.worker.failed.connect(self.error)
+        self.worker.level.connect(self.level_meter.setValue)
         self.worker.finished.connect(self.worker_done)
         self.worker.start()
         return True
@@ -312,6 +387,8 @@ class Window(QMainWindow):
     def on_result(self, sid, text, final):
         if not self.session or sid != self.session.id or self.session.cancelled:
             return
+        if text:
+            self.metrics.result()
         self.preview.setPlainText(text)
         delta, conflict = self.text_state.update(text, final)
         if conflict:
@@ -320,12 +397,15 @@ class Window(QMainWindow):
         if delta and self.input_enabled and not self.inject_failed:
             try:
                 write_focused(self.target, delta)
+                self.metrics.committed()
             except Exception as exc:
                 self.inject_failed = True
                 self.state.setText(f'已暂停自动写入：{exc}；完整结果仍保留在预览中')
+        self.update_performance()
 
     def finish_session(self):
         if self.session and self.worker:
+            self.metrics.stopping()
             self.session.finish()
             self.state.setText('正在处理最后一段语音…')
 
@@ -342,10 +422,56 @@ class Window(QMainWindow):
         self.device_owns = False
         old = self.worker
         self.worker = None
+        self.level_meter.setValue(0)
+        if hasattr(self, 'metrics'):
+            self.metrics.finish()
+            self.update_performance()
         if old:
             old.deleteLater()
         if self.state.text().startswith(('正在', '设备正在')):
             self.state.setText('本次输入完成 · 就绪')
+        if self.mode.currentIndex() == 0 and self.warmed_path != self.model.text().strip():
+            self.request_preload()
+
+    def update_performance(self):
+        values = self.metrics.summary()
+        def display(key):
+            return '—' if values[key] is None else f'{values[key]} ms'
+        self.performance.setText(f"本次性能：首识别 {display('first_result_ms')}  /  首写入 {display('first_commit_ms')}  /  收尾 {display('tail_ms')}")
+
+    def request_preload(self):
+        if self._closing or self.worker:
+            return
+        if self.mode.currentIndex() != 0:
+            self.state.setText('在线模式 · 按住 F8 连接已配置的实时网关')
+            return
+        path = self.model.text().strip()
+        if self.warm_worker:
+            self.state.setText('正在准备离线模型，请等待“就绪”后再说话…')
+            return
+        if self.warmed_path == path:
+            self.state.setText('就绪 · 按住 F8 说话，松开结束')
+            return
+        self.state.setText('正在准备离线模型，请等待“就绪”后再说话…')
+        self.warmed_path = None
+        self.warm_worker = ModelWarmup(path)
+        self.warm_worker.ready.connect(self.model_ready)
+        self.warm_worker.failed.connect(self.error)
+        self.warm_worker.finished.connect(self.warmup_done)
+        self.warm_worker.start()
+
+    def model_ready(self, path, elapsed):
+        if not self._closing and self.model.text().strip() == path:
+            self.warmed_path = path
+            self.state.setText(f'就绪 · 模型准备耗时 {elapsed:.1f} 秒；按住 F8 说话')
+
+    def warmup_done(self):
+        previous = self.warm_worker
+        self.warm_worker = None
+        if previous:
+            previous.deleteLater()
+            if not self._closing and previous.model != self.model.text().strip():
+                self.request_preload()
 
     def error(self, message):
         self.state.setText('提示：' + message)
@@ -374,6 +500,7 @@ class Window(QMainWindow):
             self.error(str(exc))
 
     def closeEvent(self, event):
+        self._closing = True
         self.countdown_timer.stop()
         self.timer.stop()
         if self.server:
@@ -383,7 +510,15 @@ class Window(QMainWindow):
         if self.worker and not self.worker.wait(4000):
             self.state.setText('引擎正在释放资源，请稍后关闭')
             self.timer.start()
+            self._closing = False
             event.ignore()
+            return
+        if self.warm_worker and not self.warm_worker.wait(100):
+            self.state.setText('模型准备线程正在退出，请稍后关闭')
+            self._closing = False
+            self.timer.start()
+            event.ignore()
+            QTimer.singleShot(500, self.close)
             return
         self.tray.hide()
         event.accept()
@@ -392,7 +527,15 @@ class Window(QMainWindow):
 def main():
     application = QApplication(sys.argv)
     application.setFont(QFont('Microsoft YaHei UI', 10))
-    application.setApplicationName('VoiceKnob')
+    application.setApplicationName('DOMI')
+    instance_lock = None
+    if not any(flag in sys.argv for flag in ('--smoke-test', '--check-model')):
+        lock_dir = Path(os.getenv('LOCALAPPDATA', str(Path.home()))) / 'DOMI'
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        instance_lock = QLockFile(str(lock_dir / 'application.lock'))
+        if not instance_lock.tryLock(0):
+            QMessageBox.information(None, 'DOMI 已在运行', '请从系统托盘打开 DOMI，避免多个实例同时录音或输入。')
+            return 0
     window = Window()
     if '--check-model' in sys.argv:
         recognizer = OfflineRecognizer(window.model.text())
@@ -405,6 +548,8 @@ def main():
     if '--smoke-test' in sys.argv:
         QTimer.singleShot(1200, window.close)
         QTimer.singleShot(1500, application.quit)
+    else:
+        QTimer.singleShot(0, window.request_preload)
     return application.exec()
 
 

@@ -1,0 +1,52 @@
+{
+  "measurement": "paced WAV, CPU, 100 ms blocks, no real microphone or system text injection",
+  "latency_origin": "first audio sample including leading silence; not speech-onset-normalized",
+  "cold_definition": "in-process model cache cleared; operating-system disk cache not cleared",
+  "model": "models\\sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
+  "method": "greedy_search",
+  "hold_ms": 300,
+  "wav": "tests\\fixtures\\project-workflow-synthetic.wav",
+  "wav_sha256": "59620ff6c322e6b845afea49a4d5d8e4daa8071492ab41f7abe8fb5285f25245",
+  "cold": {
+    "load_seconds": 4.638755399999354,
+    "audio_seconds": 2.795,
+    "first_asr_seconds": 0.5474408000009134,
+    "first_commit_seconds": 0.9024828000001435,
+    "tail_seconds": 0.03483380000034231,
+    "total_pipeline_seconds": 2.8650804000008065,
+    "final_text": "个人项目通用工作流",
+    "sent_concat": "个人项目通用工作流",
+    "sent_matches_final": true,
+    "conflicts": [],
+    "commit_chunks": [
+      "个",
+      "人",
+      "项",
+      "目",
+      "通用",
+      "工作",
+      "流"
+    ]
+  },
+  "warm": {
+    "load_seconds": 0.001662399999986519,
+    "audio_seconds": 2.795,
+    "first_asr_seconds": 0.5333171999991464,
+    "first_commit_seconds": 0.9109379000001354,
+    "tail_seconds": 0.03543739999986428,
+    "total_pipeline_seconds": 2.86763880000035,
+    "final_text": "个人项目通用工作流",
+    "sent_concat": "个人项目通用工作流",
+    "sent_matches_final": true,
+    "conflicts": [],
+    "commit_chunks": [
+      "个",
+      "人",
+      "项",
+      "目",
+      "通用",
+      "工作",
+      "流"
+    ]
+  }
+}

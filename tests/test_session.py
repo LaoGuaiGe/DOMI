@@ -22,8 +22,8 @@ def test_bad_pcm_and_overflow():
 
 def test_stable_prefix_and_late_revision():
     state = StableText()
-    assert state.update('今天') == ('', False)
-    assert state.update('今天下午') == ('今天', False)
+    assert state.update('今天', now=0) == ('', False)
+    assert state.update('今天下午', now=.3) == ('今天', False)
     assert state.update('今天下午开会', True) == ('下午开会', False)
     assert state.update('明天开会', True) == ('', True)
 
@@ -64,3 +64,62 @@ def test_legitimate_repetitions_are_preserved(phrase):
     assert not conflict
     assert ''.join(output) + tail == phrase
     assert state.update(phrase, True) == ('', False)
+
+
+def test_fast_repeated_events_do_not_commit_before_hold():
+    state = StableText(clock=lambda: 0)
+    assert state.update('ab') == ('', False)
+    assert state.update('ab', now=.1) == ('', False)
+    assert state.update('ab', now=.299) == ('', False)
+    assert state.update('ab', now=.3) == ('ab', False)
+
+
+def test_prefix_ages_survive_gradual_extensions():
+    state = StableText()
+    assert state.update('a', now=0) == ('', False)
+    assert state.update('ab', now=.1) == ('', False)
+    assert state.update('abc', now=.2) == ('', False)
+    assert state.update('abcd', now=.3) == ('a', False)
+    assert state.update('abcd', now=.4) == ('b', False)
+    assert state.update('abcd', now=.5) == ('c', False)
+    assert state.update('abcd', now=.6) == ('d', False)
+
+
+def test_revision_before_commit_restarts_only_changed_suffix():
+    state = StableText()
+    assert state.update('abcd', now=0) == ('', False)
+    assert state.update('abcde', now=.1) == ('', False)
+    assert state.update('abcXY', now=.2) == ('', False)
+    assert state.update('abcXY', now=.3) == ('abc', False)
+    assert state.update('abcXY', now=.5) == ('XY', False)
+    assert state.update('abcde', now=.6) == ('', True)
+
+
+def test_shortened_provisional_stalls_but_final_conflicts():
+    state = StableText()
+    assert state.update('abcd', True, now=0) == ('abcd', False)
+    assert state.update('ab', now=.1) == ('', False)
+    assert state.committed == 'abcd'
+    assert state.update('a', now=.2) == ('', False)
+    assert state.update('abcdef', True, now=.3) == ('ef', False)
+    assert state.update('ab', True, now=.4) == ('', True)
+
+
+def test_shortened_differing_prefix_conflicts():
+    state = StableText()
+    state.update('abcd', True, now=0)
+    assert state.update('X', now=.1) == ('', True)
+
+
+def test_unicode_and_final_bypass_preserve_all_characters():
+    phrase = '\u4eba\u4eba\u770b\u770b\U0001f600\U00020000e\u0301\u3002'
+    state = StableText()
+    assert state.update(phrase, now=0) == ('', False)
+    assert state.update(phrase, True, now=.001) == (phrase, False)
+    assert state.update(phrase, True, now=.002) == ('', False)
+
+
+def test_two_observations_required_even_after_long_wait():
+    state = StableText(clock=lambda: 100)
+    assert state.update('ab') == ('', False)
+    assert state.update('ab', now=101) == ('ab', False)

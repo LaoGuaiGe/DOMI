@@ -1,6 +1,7 @@
 """Bounded audio session queue. No Qt or platform dependencies."""
 import queue
 import threading
+import time
 import uuid
 
 
@@ -35,25 +36,48 @@ class AudioSession:
 
 
 class StableText:
-    """Commit only a common prefix; never erase text in another application."""
-    def __init__(self):
+    """Append prefixes seen twice and unchanged for a minimum hold interval.
+
+    Ages belong to character positions, so appending a tentative suffix does not
+    restart the stability timer of an unchanged prefix. No erasing is performed.
+    """
+    def __init__(self, hold_ms=300, clock=None):
+        if hold_ms < 0:
+            raise ValueError("hold_ms must be non-negative")
+        self.hold_seconds = hold_ms / 1000.0
+        self.clock = clock or time.monotonic
         self.previous = ""
         self.committed = ""
+        self._since = []
+        self._observations = []
 
-    def update(self, text, final=False):
-        if final:
-            stable = text
-        else:
-            size = 0
-            for left, right in zip(self.previous, text):
-                if left != right:
-                    break
-                size += 1
-            stable = text[:size]
+    def update(self, text, final=False, now=None):
+        now = self.clock() if now is None else now
+        common = 0
+        for left, right in zip(self.previous, text):
+            if left != right:
+                break
+            common += 1
+        self._since = self._since[:common] + [now] * (len(text) - common)
+        self._observations = [count + 1 for count in self._observations[:common]] + [1] * (len(text) - common)
         self.previous = text
-        if not stable.startswith(self.committed):
-            # A late revision cannot safely be applied through generic key input.
+
+        # A provisional truncation is not a revision of absent characters.
+        # A differing character within an already emitted prefix is unsafe.
+        overlap = min(len(text), len(self.committed))
+        if text[:overlap] != self.committed[:overlap]:
             return "", True
-        delta = stable[len(self.committed):]
-        self.committed = stable
+        if len(text) < len(self.committed):
+            return "", bool(final)
+        if final:
+            stable_end = len(text)
+        else:
+            stable_end = len(self.committed)
+            while stable_end < len(text):
+                if (self._observations[stable_end] < 2 or
+                        now - self._since[stable_end] + 1e-12 < self.hold_seconds):
+                    break
+                stable_end += 1
+        delta = text[len(self.committed):stable_end]
+        self.committed = text[:stable_end]
         return delta, False
