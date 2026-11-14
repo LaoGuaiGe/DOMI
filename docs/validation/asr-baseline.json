@@ -1,0 +1,12 @@
+{
+  "load_seconds": 1.6038822000000437,
+  "audio_seconds": 5.1,
+  "decode_seconds": 0.5474436000004061,
+  "rtf": 0.10734188235302082,
+  "first_result_audio_seconds": 1.4000000000000001,
+  "first_result_wall_seconds": 0.26241490000029444,
+  "input_mode": "unpaced_wav_chunks_100ms_no_sleep",
+  "note": "Not microphone latency or paced realtime latency; first result includes any leading silence.",
+  "wav": "models/sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/test_wavs/1.wav",
+  "text": "这是第一种第二种叫呃与 ALWAYS ALWAYS什么意思啊"
+}

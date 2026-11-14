@@ -1,0 +1,220 @@
+{
+  "input": "SAPI synthetic project-workflow.wav; not human speech accuracy evaluation",
+  "runs": [
+    {
+      "model": "sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
+      "method": "greedy_search",
+      "load_seconds": 1.7597893999991356,
+      "decode_seconds": 0.3649364000002606,
+      "raw_updates": [
+        "",
+        "个",
+        "个人",
+        "个人项目",
+        "个人项目通用",
+        "个人项目通用用工作",
+        "个人项目通用用工作流"
+      ],
+      "wav": "build/qa/project-workflow.wav",
+      "final": "个人项目通用用工作流",
+      "expected": "个人项目通用工作流",
+      "exact_match": false,
+      "normalized_match": false
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
+      "method": "modified_beam_search",
+      "load_seconds": 1.6881718000004184,
+      "decode_seconds": 0.2516550999998799,
+      "raw_updates": [
+        "",
+        "个",
+        "个个人",
+        "个个人项目",
+        "个个人项目通用",
+        "个个人项目通用用工作",
+        "个个人项目通用用工作流"
+      ],
+      "wav": "build/qa/project-workflow.wav",
+      "final": "个个人项目通用用工作流",
+      "expected": "个人项目通用工作流",
+      "exact_match": false,
+      "normalized_match": false
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
+      "method": "greedy_search",
+      "load_seconds": 4.338158900000053,
+      "decode_seconds": 0.3805038999998942,
+      "raw_updates": [
+        "",
+        "个",
+        "个人",
+        "个人项",
+        "个人项目",
+        "个人项目通用",
+        "个人项目通用工作",
+        "个人项目通用工作流"
+      ],
+      "wav": "build/qa/project-workflow.wav",
+      "final": "个人项目通用工作流",
+      "expected": "个人项目通用工作流",
+      "exact_match": true,
+      "normalized_match": true
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
+      "method": "modified_beam_search",
+      "load_seconds": 4.3867528999999195,
+      "decode_seconds": 0.4255934000002526,
+      "raw_updates": [
+        "",
+        "个",
+        "个人",
+        "个人项",
+        "个人项目",
+        "个人项目通用",
+        "个人项目通用工作",
+        "个人项目通用工作流"
+      ],
+      "wav": "build/qa/project-workflow.wav",
+      "final": "个人项目通用工作流",
+      "expected": "个人项目通用工作流",
+      "exact_match": true,
+      "normalized_match": true
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
+      "method": "greedy_search",
+      "load_seconds": 1.6591828000000532,
+      "decode_seconds": 0.24585250000018277,
+      "raw_updates": [
+        "",
+        "个",
+        "个人",
+        "个人项目",
+        "个人项目通用",
+        "个人项目通用用工作",
+        "个人项目通用用工作流"
+      ],
+      "wav": "build/qa/phrase-0.wav",
+      "final": "个人项目通用用工作流",
+      "expected": "个人项目通用工作流",
+      "exact_match": false,
+      "normalized_match": false
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
+      "method": "greedy_search",
+      "load_seconds": 4.638563000000431,
+      "decode_seconds": 0.5049185999996553,
+      "raw_updates": [
+        "",
+        "个",
+        "个人",
+        "个人项",
+        "个人项目",
+        "个人项目通用",
+        "个人项目通用工作",
+        "个人项目通用工作流"
+      ],
+      "wav": "build/qa/phrase-0.wav",
+      "final": "个人项目通用工作流",
+      "expected": "个人项目通用工作流",
+      "exact_match": true,
+      "normalized_match": true
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
+      "method": "greedy_search",
+      "load_seconds": 2.0829984000001787,
+      "decode_seconds": 0.369622199999867,
+      "raw_updates": [
+        "",
+        "请",
+        "请看看",
+        "请看看这个",
+        "请看看这个项目",
+        "请看看这个项目人人",
+        "请看看这个项目人人都",
+        "请看看这个项目人人都能使",
+        "请看看这个项目人人都能使用",
+        "请看看这个项目人人都能使用用"
+      ],
+      "wav": "build/qa/phrase-1.wav",
+      "final": "请看看这个项目人人都能使用用",
+      "expected": "请看看这个项目，人人都能使用",
+      "exact_match": false,
+      "normalized_match": false
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
+      "method": "greedy_search",
+      "load_seconds": 5.442167500000323,
+      "decode_seconds": 0.6715868999999657,
+      "raw_updates": [
+        "",
+        "请",
+        "请看看",
+        "请看看这",
+        "请看看这个项",
+        "请看看这个项目",
+        "请看看这个项目人人",
+        "请看看这个项目人人都",
+        "请看看这个项目人人都能",
+        "请看看这个项目人人都能使用"
+      ],
+      "wav": "build/qa/phrase-1.wav",
+      "final": "请看看这个项目人人都能使用",
+      "expected": "请看看这个项目，人人都能使用",
+      "exact_match": false,
+      "normalized_match": true
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20",
+      "method": "greedy_search",
+      "load_seconds": 1.9847295999998096,
+      "decode_seconds": 0.32927769999969314,
+      "raw_updates": [
+        "",
+        "我",
+        "我们",
+        "我们明天",
+        "我们明天天开会",
+        "我们明天天开会讨论",
+        "我们明天天开会讨论项目",
+        "我们明天天开会讨论项目服",
+        "我们明天天开会讨论项目服方案",
+        "我们明天天开会讨论项目服方案例"
+      ],
+      "wav": "build/qa/phrase-2.wav",
+      "final": "我们明天天开会讨论项目服方案例",
+      "expected": "我们明天开会讨论项目方案",
+      "exact_match": false,
+      "normalized_match": false
+    },
+    {
+      "model": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
+      "method": "greedy_search",
+      "load_seconds": 5.872893699999622,
+      "decode_seconds": 0.7204755000002478,
+      "raw_updates": [
+        "",
+        "我",
+        "我们",
+        "我们明",
+        "我们明天开",
+        "我们明天开会",
+        "我们明天开会讨",
+        "我们明天开会讨论",
+        "我们明天开会讨论项目",
+        "我们明天开会讨论项目方案"
+      ],
+      "wav": "build/qa/phrase-2.wav",
+      "final": "我们明天开会讨论项目方案",
+      "expected": "我们明天开会讨论项目方案",
+      "exact_match": true,
+      "normalized_match": true
+    }
+  ]
+}
